@@ -1,0 +1,85 @@
+# ==========================================
+# Rust (Cargo)
+# ==========================================
+# Ignorar el directorio de compilación generado por Cargo
+target/
+
+# Archivos de bloqueo y temporales generados por Cargo/Rust
+Cargo.lock.bak
+**/*.rs.bk
+
+# ==========================================
+# Go (Golang)
+# ==========================================
+# Binarios compilados y archivos ejecutables
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.prof
+
+# Binarios específicos del proyecto
+# Si tus ejecutables de Go se compilan con nombres específicos, agrégalos aquí:
+GoRestApi/GoRestApi
+GoRabbitMQConsumer/GoRabbitMQConsumer
+GogRPCServer/GogRPCServer
+
+# Archivos de arquitectura/cobertura de Go
+*.test
+*.out
+/vendor/
+
+# ==========================================
+# Archivos de Configuración y Entorno (Secretos)
+# ==========================================
+# Ignorar archivos locales con credenciales y configuraciones sensibles
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.env
+
+# ==========================================
+# Editores de Código e IDEs
+# ==========================================
+# JetBrains (IntelliJ, GoLand, RustRover, WebStorm, etc.)
+.idea/
+*.iml
+*.iws
+
+# Visual Studio Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# Sublimetext
+*.sublime-project
+*.sublime-workspace
+
+# Editores de terminal (Vim, Emacs)
+*~
+*.swp
+*.swo
+.netrwhist
+
+# ==========================================
+# Archivos del Sistema Operativo
+# ==========================================
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Windows
+Thumbs.db
+Ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
