@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment        # Tipo de recurso para desplegar aplicaciones
+metadata:
+  name: rust-service    # Nombre del despliegue
+  namespace: default    # Namespace donde se desplegará el servicio (útil para organizar recursos o diferentes entornos como dev, staging, prod)
+  labels:
+    app: rust-service   # Etiquetas para identificar el despliegue
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rust-service
+  template:
+    metadata:
+      labels:
+        app: rust-service   # Todos los pods creados por este despliegue tendrán esta etiqueta pegada.
+    spec:
+      containers:
+      - name: rust-api                    # Nombre del contenedor dentro del pod
+        image: sebas0607/rust-api:1.0
+        imagePullPolicy: IfNotPresent
+        envFrom:
+        - configMapRef:
+            name: rust-config             # Inyecta todas las variables del configmap
+        resources:
+          limits:
+            cpu: "500m"                   # límite de CPU (500 millicores, o 0.5 CPU)
+            memory: "256Mi"               # límite de memoria (256 MiB)
+          requests:                       # recursos mínimos garantizados, solicitados para el contenedor
+            cpu: "100m"                   # mínimo de CPU
+            memory: "128Mi"               # mínimo de memoria
+        livenessProbe:
+          tcpSocket:
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          tcpSocket:
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10

@@ -83,3 +83,7 @@ Thumbs.db
 Ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
+
+# ==========================================
+# k8s
+service-local.yaml

@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: rust-service    # Nombre del servicio
+  namespace: default    # Namespace donde se desplegará el servicio
+  labels:
+    app: rust-service   # Etiquetas para identificar el servicio
+spec:
+  type: ClusterIP       # Tipo de servicio para exponerlo dentro del cluster
+  ports:
+  - port: 8080          # Puerto en el que el servicio estará disponible dentro del cluster
+    targetPort: 8080    # Puerto al que el servicio redirigirá las solicitudes (puerto de la api)
+    protocol: TCP
+    name: http
+  selector:
+    app: rust-service   # vincula el servicio a los pods con esta etiqueta (los creados por el deployment)

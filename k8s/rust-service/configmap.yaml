@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap       # Tipo de recurso para almacenar datos de configuración en formato clave-valor
+metadata:
+  name: rust-config
+  namespace: default
+  labels:
+    app: rust-service
+data:
+  PORT: "8080"
+  DESTINATION_URL: "http://go-gprc-client-service:3000"

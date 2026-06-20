@@ -1,0 +1,8 @@
+# Ignorar archivos locales de compilación y entornos
+target/
+.git/
+.env
+test.sh
+README.md
+Dockerfile
+.dockerignore

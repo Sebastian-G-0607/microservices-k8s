@@ -1,0 +1,19 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler     # Tip de recurso para escalar automáticamente el número de pods en función de la carga
+metadata:
+  name: rust-service-hpa          # Nombre del HPA
+  namespace: default              # Namespace donde se aplicará el HPA (debe coincidir con el del deployment)
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: rust-service            # Nombre del deployment al que se aplicará el HPA
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu                   # Métrica basada en el uso de CPU
+      target:
+        type: Utilization
+        averageUtilization: 30    # Escalará cuando el uso promedio de CPU supere el 30%
