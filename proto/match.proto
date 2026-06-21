@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package proto;
+
+option go_package = "GoRestApi/proto;proto";
+
+// Servicio gRPC para el envío de partidos
+service MatchService {
+  rpc SendMatch(MatchRequest) returns (MatchResponse);
+}
+
+// Estructura que almacena los datos de un partido
+message MatchRequest {
+  string home_team = 1;
+  string away_team = 2;
+  uint32 home_goals = 3;
+  uint32 away_goals = 4;
+  string username = 5;
+  string timestamp = 6;
+}
+
+// Respuesta de confirmación del servidor gRPC
+message MatchResponse {
+  bool success = 1;
+  string message = 2;
+}
