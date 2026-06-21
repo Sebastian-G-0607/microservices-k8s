@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: go-grpc-client-config
+  namespace: default
+  labels:
+    app: go-grpc-client-service
+data:
+  PORT: "3000"
+  GRPC_SERVER_ADDRESS: "go-grpc-server-service:50051"

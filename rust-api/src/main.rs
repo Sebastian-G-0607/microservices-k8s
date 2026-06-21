@@ -32,8 +32,17 @@ async fn main() {
         .expect("ERROR DE CONFIGURACIÓN: La variable 'PORT' debe ser un número entero de puerto válido (0-65535).");
 
     // Requerir obligatoriamente la URL del servicio de destino para producción
-    let destination_url_str = env::var("DESTINATION_URL")
+    let mut destination_url_str = env::var("DESTINATION_URL")
         .expect("ERROR DE CONFIGURACIÓN: La variable de entorno 'DESTINATION_URL' es requerida y debe estar definida.");
+
+    // Asegurarse de que la URL termine en /match para redirigir correctamente
+    if !destination_url_str.ends_with("/match") {
+        if destination_url_str.ends_with('/') {
+            destination_url_str.push_str("match");
+        } else {
+            destination_url_str.push_str("/match");
+        }
+    }
 
     // Validar en el arranque que la URL proporcionada sea válida
     let destination_url = Url::parse(&destination_url_str)

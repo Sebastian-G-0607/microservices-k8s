@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: go-grpc-server-service
+  namespace: default
+  labels:
+    app: go-grpc-server-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: go-grpc-server-service
+  template:
+    metadata:
+      labels:
+        app: go-grpc-server-service
+    spec:
+      containers:
+      - name: go-grpc-server
+        image: sebas0607/go-grpc-server:1.0
+        imagePullPolicy: IfNotPresent
+        envFrom:
+        - configMapRef:
+            name: go-grpc-server-config
+        resources:
+          limits:
+            cpu: "500m"
+            memory: "256Mi"
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+        livenessProbe:
+          tcpSocket:
+            port: 50051
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          tcpSocket:
+            port: 50051
+          initialDelaySeconds: 5
+          periodSeconds: 10

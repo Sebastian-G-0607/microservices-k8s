@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: rust-service    # Nombre del servicio
+  name: rust-service    # Nombre del servicio, este se usa para comunicación interna. Ej. "rust-service:8080"
   namespace: default    # Namespace donde se desplegará el servicio
   labels:
     app: rust-service   # Etiquetas para identificar el servicio

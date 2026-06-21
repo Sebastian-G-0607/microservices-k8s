@@ -7,4 +7,4 @@ metadata:
     app: rust-service
 data:
   PORT: "8080"
-  DESTINATION_URL: "http://go-gprc-client-service:3000"
+  DESTINATION_URL: "http://go-grpc-client-service:3000"
