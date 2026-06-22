@@ -17,11 +17,13 @@ spec:
     spec:
       containers:
       - name: go-grpc-server
-        image: sebas0607/go-grpc-server:1.0
+        image: sebas0607/go-grpc-server:1.1
         imagePullPolicy: IfNotPresent
         envFrom:
         - configMapRef:
             name: go-grpc-server-config
+        - secretRef:
+            name: rabbitmq-secret
         resources:
           limits:
             cpu: "500m"
