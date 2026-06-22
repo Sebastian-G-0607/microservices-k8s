@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
       - name: rust-api                    # Nombre del contenedor dentro del pod
-        image: sebas0607/rust-api:1.1
+        image: sebas0607/rust-api:1.2
         imagePullPolicy: IfNotPresent
         envFrom:
         - configMapRef:

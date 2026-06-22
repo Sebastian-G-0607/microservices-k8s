@@ -85,7 +85,13 @@ func (a *App) handleMatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Printf("Recibido JSON REST: %+v", data)
+	// Serializar e imprimir el JSON REST con indentación
+	prettyJSON, err := json.MarshalIndent(data, "", "  ")
+	if err != nil {
+		log.Printf("Recibido JSON REST: %+v", data)
+	} else {
+		log.Printf("Recibido JSON REST:\n%s", string(prettyJSON))
+	}
 
 	// Transformar los datos REST en el contrato de gRPC
 	grpcReq := &pb.MatchRequest{
@@ -97,12 +103,22 @@ func (a *App) handleMatch(w http.ResponseWriter, r *http.Request) {
 		Timestamp: data.Timestamp,
 	}
 
+	// Mostrar detalle de la petición gRPC a enviar
+	log.Printf("----------------------------------------")
+	log.Printf("Enviando Petición gRPC:")
+	log.Printf("  Equipo Local: %s", grpcReq.GetHomeTeam())
+	log.Printf("  Equipo Visitante: %s", grpcReq.GetAwayTeam())
+	log.Printf("  Goles Local: %d", grpcReq.GetHomeGoals())
+	log.Printf("  Goles Visitante: %d", grpcReq.GetAwayGoals())
+	log.Printf("  Usuario: %s", grpcReq.GetUsername())
+	log.Printf("  Timestamp: %s", grpcReq.GetTimestamp())
+	log.Printf("----------------------------------------")
+
 	// Establecer un tiempo de espera límite (timeout) para la llamada gRPC
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	// Enviar los datos del partido al servidor gRPC
-	log.Printf("Enviando petición gRPC a través del cliente...")
 	res, err := a.grpcClient.SendMatch(ctx, grpcReq)
 	if err != nil {
 		log.Printf("Error en la llamada gRPC: %v", err)

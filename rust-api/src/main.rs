@@ -78,7 +78,10 @@ async fn handle_match(
     axum::extract::State(state): axum::extract::State<AppState>,
     Json(payload): Json<MatchData>,
 ) -> impl IntoResponse {
-    println!("Recibido JSON: {:?}", payload);
+    match serde_json::to_string_pretty(&payload) {
+        Ok(pretty) => println!("Recibido JSON:\n{}", pretty),
+        Err(_) => println!("Recibido JSON (raw): {:?}", payload),
+    }
 
     // Reenviar a la otra API externa
     match state.client
