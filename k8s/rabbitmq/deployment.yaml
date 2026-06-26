@@ -1,5 +1,5 @@
-apiVersion: apps/v1
-kind: Deployment
+apiVersion: rabbitmq.com/v1beta1
+kind: RabbitmqCluster
 metadata:
   name: rabbitmq
   namespace: default
@@ -7,73 +7,56 @@ metadata:
     app: rabbitmq
 spec:
   replicas: 1
-  strategy:
-    type: Recreate                    # Evita conflictos de puertos/datos al redesplegar una sola réplica
-  selector:
-    matchLabels:
-      app: rabbitmq
-  template:
-    metadata:
-      labels:
-        app: rabbitmq
-    spec:
-      containers:
-      - name: rabbitmq
-        image: rabbitmq:3.12-management
-        imagePullPolicy: IfNotPresent
-        env:
-        - name: RABBITMQ_DEFAULT_USER
-          valueFrom:
-            secretKeyRef:
-              name: rabbitmq-secret
-              key: RABBITMQ_DEFAULT_USER
-        - name: RABBITMQ_DEFAULT_PASS
-          valueFrom:
-            secretKeyRef:
-              name: rabbitmq-secret
-              key: RABBITMQ_DEFAULT_PASS
-        - name: RABBITMQ_ERLANG_COOKIE
-          valueFrom:
-            secretKeyRef:
-              name: rabbitmq-secret
-              key: RABBITMQ_ERLANG_COOKIE
-        ports:
-        - name: amqp
-          containerPort: 5672
-          protocol: TCP
-        - name: management
-          containerPort: 15672
-          protocol: TCP
-        resources:
-          limits:
-            cpu: "500m"
-            memory: "512Mi"
-          requests:
-            cpu: "250m"
-            memory: "256Mi"
-        livenessProbe:
-          tcpSocket:
-            port: 5672
-          initialDelaySeconds: 15
-          periodSeconds: 20
-        readinessProbe:
-          tcpSocket:
-            port: 5672
-          initialDelaySeconds: 10
-          periodSeconds: 10
-        volumeMounts:                          # Rutas internas del contenedor donde se montarán los volúmenes
-        - name: config-volume
-          mountPath: /etc/rabbitmq/rabbitmq.conf
-          subPath: rabbitmq.conf               # Evita sobrescribir toda la carpeta /etc/rabbitmq
-        - name: config-volume
-          mountPath: /etc/rabbitmq/enabled_plugins
-          subPath: enabled_plugins             # Evita sobrescribir toda la carpeta /etc/rabbitmq
-        - name: data-volume
-          mountPath: /var/lib/rabbitmq         # Almacenamiento del estado de RabbitMQ (mensajes y colas)
-      volumes:                                 # Orígenes de almacenamiento declarados para el Pod
-      - name: config-volume
-        configMap:
-          name: rabbitmq-config
-          defaultMode: 420                     # Permisos de lectura (0644 octal) para el usuario rabbitmq
-      - name: data-volume
-        emptyDir: {}                           # Efímero: sobrevive a reinicios de contenedor pero no del Pod
+  image: rabbitmq:3.12-management
+  
+  rabbitmq:
+    additionalConfig: |
+      loopback_users.guest = false
+      listeners.tcp.default = 5672
+      management.listener.port = 15672
+      management.listener.ssl = false
+    additionalPlugins:
+      - rabbitmq_management
+
+  resources:
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+    requests:
+      cpu: "250m"
+      memory: "256Mi"
+
+  override:
+    statefulSet:
+      spec:
+        template:
+          metadata:
+            labels:
+              app: rabbitmq
+          spec:
+            containers:
+            - name: rabbitmq
+              env:
+              - name: RABBITMQ_DEFAULT_USER
+                valueFrom:
+                  secretKeyRef:
+                    name: rabbitmq-secret
+                    key: RABBITMQ_DEFAULT_USER
+              - name: RABBITMQ_DEFAULT_PASSnew
+                valueFrom:
+                  secretKeyRef:
+                    name: rabbitmq-secret
+                    key: RABBITMQ_DEFAULT_PASS
+              - name: RABBITMQ_DEFAULT_PASS
+                valueFrom:
+                  secretKeyRef:
+                    name: rabbitmq-secret
+                    key: RABBITMQ_DEFAULT_PASS
+              - name: RABBITMQ_ERLANG_COOKIE
+                valueFrom:
+                  secretKeyRef:
+                    name: rabbitmq-secret
+                    key: RABBITMQ_ERLANG_COOKIE
+            volumes:
+            - name: persistence
+              emptyDir: {}

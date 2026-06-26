@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: go-rabbit-consumer-config
+  namespace: default
+  labels:
+    app: go-rabbit-consumer-service
+data:
+  RABBITMQ_HOST: "rabbitmq-service"
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_QUEUE: "matches"
+  VALKEY_HOST: "valkey-service.kubevirt.svc.cluster.local"
+  VALKEY_PORT: "6379"
+  VALKEY_PASSWORD: ""
+  VALKEY_DB: "0"
