@@ -21,21 +21,21 @@ struct MatchData {
 
 #[tokio::main]
 async fn main() {
-    // Cargar variables de entorno desde el archivo .env si existe
+    
     dotenvy::dotenv().ok();
 
-    // Requerir obligatoriamente el puerto para producción
+    
     let port_str = env::var("PORT")
         .expect("ERROR DE CONFIGURACIÓN: La variable de entorno 'PORT' es requerida y debe estar definida.");
     let port = port_str
         .parse::<u16>()
         .expect("ERROR DE CONFIGURACIÓN: La variable 'PORT' debe ser un número entero de puerto válido (0-65535).");
 
-    // Requerir obligatoriamente la URL del servicio de destino para producción
+    
     let mut destination_url_str = env::var("DESTINATION_URL")
         .expect("ERROR DE CONFIGURACIÓN: La variable de entorno 'DESTINATION_URL' es requerida y debe estar definida.");
 
-    // Asegurarse de que la URL termine en /match para redirigir correctamente
+    
     if !destination_url_str.ends_with("/match") {
         if destination_url_str.ends_with('/') {
             destination_url_str.push_str("match");
@@ -44,20 +44,20 @@ async fn main() {
         }
     }
 
-    // Validar en el arranque que la URL proporcionada sea válida
+    
     let destination_url = Url::parse(&destination_url_str)
         .expect("ERROR DE CONFIGURACIÓN: La variable 'DESTINATION_URL' no contiene una URL válida.");
 
     println!("Iniciando Rust API en el puerto {}...", port);
     println!("Las peticiones se redirigirán a: {}", destination_url);
 
-    // Compartir el cliente HTTP y la URL de destino mediante el estado de Axum
+    
     let app_state = AppState {
         client: Client::new(),
         destination_url,
     };
 
-    // Construir la aplicación con las rutas
+    
     let app = Router::new()
         .route("/match", post(handle_match))
         .with_state(app_state);
@@ -83,7 +83,7 @@ async fn handle_match(
         Err(_) => println!("Recibido JSON (raw): {:?}", payload),
     }
 
-    // Reenviar a la otra API externa
+    
     match state.client
         .post(state.destination_url.clone())
         .json(&payload)

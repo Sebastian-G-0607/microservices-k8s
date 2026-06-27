@@ -15,7 +15,6 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-// MatchData representa el JSON REST recibido
 type MatchData struct {
 	HomeTeam  string `json:"home_team"`
 	AwayTeam  string `json:"away_team"`
@@ -30,13 +29,12 @@ type App struct {
 }
 
 func main() {
-	// Configurar puerto HTTP desde variables de entorno
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "3000"
 	}
 
-	// Configurar dirección del servidor gRPC desde variables de entorno
 	grpcAddr := os.Getenv("GRPC_SERVER_ADDRESS")
 	if grpcAddr == "" {
 		grpcAddr = "localhost:50051"
@@ -44,7 +42,6 @@ func main() {
 
 	log.Printf("Conectando al servidor gRPC en %s (en segundo plano)...", grpcAddr)
 
-	// Dial gRPC sin bloqueo para permitir que el servidor HTTP se inicie de forma independiente
 	conn, err := grpc.Dial(grpcAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		log.Fatalf("Error al inicializar la conexión gRPC: %v", err)
@@ -71,7 +68,7 @@ func main() {
 }
 
 func (a *App) handleMatch(w http.ResponseWriter, r *http.Request) {
-	// Solo permitir peticiones POST
+
 	if r.Method != http.MethodPost {
 		http.Error(w, "Método no permitido. Utilizar POST.", http.StatusMethodNotAllowed)
 		return
@@ -85,7 +82,6 @@ func (a *App) handleMatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Serializar e imprimir el JSON REST con indentación
 	prettyJSON, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
 		log.Printf("Recibido JSON REST: %+v", data)
@@ -93,7 +89,6 @@ func (a *App) handleMatch(w http.ResponseWriter, r *http.Request) {
 		log.Printf("Recibido JSON REST:\n%s", string(prettyJSON))
 	}
 
-	// Transformar los datos REST en el contrato de gRPC
 	grpcReq := &pb.MatchRequest{
 		HomeTeam:  data.HomeTeam,
 		AwayTeam:  data.AwayTeam,
@@ -103,7 +98,6 @@ func (a *App) handleMatch(w http.ResponseWriter, r *http.Request) {
 		Timestamp: data.Timestamp,
 	}
 
-	// Mostrar detalle de la petición gRPC a enviar
 	log.Printf("----------------------------------------")
 	log.Printf("Enviando Petición gRPC:")
 	log.Printf("  Equipo Local: %s", grpcReq.GetHomeTeam())
@@ -114,11 +108,9 @@ func (a *App) handleMatch(w http.ResponseWriter, r *http.Request) {
 	log.Printf("  Timestamp: %s", grpcReq.GetTimestamp())
 	log.Printf("----------------------------------------")
 
-	// Establecer un tiempo de espera límite (timeout) para la llamada gRPC
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	// Enviar los datos del partido al servidor gRPC
 	res, err := a.grpcClient.SendMatch(ctx, grpcReq)
 	if err != nil {
 		log.Printf("Error en la llamada gRPC: %v", err)
@@ -133,7 +125,6 @@ func (a *App) handleMatch(w http.ResponseWriter, r *http.Request) {
 
 	log.Printf("Respuesta recibida del servidor gRPC: success=%t, message=%s", res.GetSuccess(), res.GetMessage())
 
-	// Responder de vuelta al cliente REST
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]interface{}{

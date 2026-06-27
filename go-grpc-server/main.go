@@ -7,6 +7,8 @@ import (
 	"log"
 	"net"
 	"os"
+	"sync"
+	"time"
 
 	pb "go-grpc-server/match-proto"
 
@@ -16,12 +18,13 @@ import (
 
 type server struct {
 	pb.UnimplementedMatchServiceServer
+	mu            sync.Mutex
+	rabbitURL     string
 	rabbitConn    *amqp.Connection
 	rabbitChannel *amqp.Channel
 	queueName     string
 }
 
-// MatchData representa el payload en formato JSON que se enviará a RabbitMQ
 type MatchData struct {
 	HomeTeam  string `json:"home_team"`
 	AwayTeam  string `json:"away_team"`
@@ -31,7 +34,58 @@ type MatchData struct {
 	Timestamp string `json:"timestamp"`
 }
 
-// SendMatch recibe los datos del partido, los procesa (los imprime en consola), los publica en RabbitMQ y devuelve una respuesta de éxito
+func (s *server) getChannel() (*amqp.Channel, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// If connection is nil or closed, recreate it
+	if s.rabbitConn == nil || s.rabbitConn.IsClosed() {
+		log.Println("Conexión de RabbitMQ no disponible. Intentando conectar...")
+		var err error
+		for i := 1; i <= 3; i++ {
+			s.rabbitConn, err = amqp.Dial(s.rabbitURL)
+			if err == nil {
+				log.Println("Conectado a RabbitMQ exitosamente en runtime!")
+				break
+			}
+			log.Printf("Intento %d: Error al conectar a RabbitMQ: %v", i, err)
+			time.Sleep(1 * time.Second)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("no se pudo conectar a RabbitMQ: %w", err)
+		}
+		s.rabbitChannel = nil
+	}
+
+	// If channel is nil, recreate it
+	if s.rabbitChannel == nil {
+		ch, err := s.rabbitConn.Channel()
+		if err != nil {
+			s.rabbitConn.Close()
+			s.rabbitConn = nil
+			return nil, fmt.Errorf("error al abrir canal de RabbitMQ: %w", err)
+		}
+
+		_, err = ch.QueueDeclare(
+			s.queueName,
+			true,
+			false,
+			false,
+			false,
+			nil,
+		)
+		if err != nil {
+			ch.Close()
+			s.rabbitConn.Close()
+			s.rabbitConn = nil
+			return nil, fmt.Errorf("error al declarar cola: %w", err)
+		}
+		s.rabbitChannel = ch
+	}
+
+	return s.rabbitChannel, nil
+}
+
 func (s *server) SendMatch(ctx context.Context, req *pb.MatchRequest) (*pb.MatchResponse, error) {
 	log.Printf("----------------------------------------")
 	log.Printf("Petición gRPC Recibida:")
@@ -43,7 +97,6 @@ func (s *server) SendMatch(ctx context.Context, req *pb.MatchRequest) (*pb.Match
 	log.Printf("  Timestamp: %s", req.GetTimestamp())
 	log.Printf("----------------------------------------")
 
-	// 1. Serializar el mensaje a JSON
 	matchData := MatchData{
 		HomeTeam:  req.GetHomeTeam(),
 		AwayTeam:  req.GetAwayTeam(),
@@ -62,20 +115,40 @@ func (s *server) SendMatch(ctx context.Context, req *pb.MatchRequest) (*pb.Match
 		}, nil
 	}
 
-	// 2. Publicar en RabbitMQ
-	err = s.rabbitChannel.PublishWithContext(
+	ch, err := s.getChannel()
+	if err != nil {
+		log.Printf("Error al obtener canal de RabbitMQ: %v", err)
+		return &pb.MatchResponse{
+			Success: false,
+			Message: fmt.Sprintf("Error de conexión a la cola de mensajería: %v", err),
+		}, nil
+	}
+
+	err = ch.PublishWithContext(
 		ctx,
-		"",          // exchange por defecto (directo)
-		s.queueName, // routing key = nombre de la cola
-		false,       // mandatory
-		false,       // immediate
+		"",
+		s.queueName,
+		false,
+		false,
 		amqp.Publishing{
 			ContentType: "application/json",
 			Body:        body,
 		},
 	)
 	if err != nil {
-		log.Printf("Error al publicar en RabbitMQ: %v", err)
+		log.Printf("Error al publicar en RabbitMQ: %v. Limpiando conexión fallida.", err)
+		// Force connection reconstruction on next call
+		s.mu.Lock()
+		if s.rabbitChannel != nil {
+			s.rabbitChannel.Close()
+			s.rabbitChannel = nil
+		}
+		if s.rabbitConn != nil {
+			s.rabbitConn.Close()
+			s.rabbitConn = nil
+		}
+		s.mu.Unlock()
+
 		return &pb.MatchResponse{
 			Success: false,
 			Message: fmt.Sprintf("Error al publicar el partido en RabbitMQ: %v", err),
@@ -92,13 +165,11 @@ func (s *server) SendMatch(ctx context.Context, req *pb.MatchRequest) (*pb.Match
 }
 
 func main() {
-	// Configurar puerto del servidor gRPC (por defecto 50051)
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "50051"
 	}
 
-	// Cargar variables de entorno para RabbitMQ
 	rabbitHost := os.Getenv("RABBITMQ_HOST")
 	if rabbitHost == "" {
 		rabbitHost = "localhost"
@@ -120,13 +191,23 @@ func main() {
 		rabbitQueue = "matches"
 	}
 
-	// Conectarse a RabbitMQ
 	rabbitURL := fmt.Sprintf("amqp://%s:%s@%s:%s/", rabbitUser, rabbitPass, rabbitHost, rabbitPort)
 	log.Printf("Conectando a RabbitMQ en amqp://%s:***@%s:%s/ ...", rabbitUser, rabbitHost, rabbitPort)
 
-	conn, err := amqp.Dial(rabbitURL)
+	var conn *amqp.Connection
+	var err error
+	for i := 1; i <= 10; i++ {
+		log.Printf("Conectando a RabbitMQ (intento %d/10)...", i)
+		conn, err = amqp.Dial(rabbitURL)
+		if err == nil {
+			break
+		}
+		log.Printf("Error al conectar a RabbitMQ: %v. Reintentando en 5 segundos...", err)
+		time.Sleep(5 * time.Second)
+	}
+
 	if err != nil {
-		log.Fatalf("Error al conectar con RabbitMQ: %v", err)
+		log.Fatalf("No se pudo establecer conexion con RabbitMQ despues de 10 intentos: %v", err)
 	}
 	defer conn.Close()
 
@@ -136,14 +217,13 @@ func main() {
 	}
 	defer ch.Close()
 
-	// Declarar la cola como durable
 	_, err = ch.QueueDeclare(
-		rabbitQueue, // name
-		true,        // durable
-		false,       // delete when unused
-		false,       // exclusive
-		false,       // no-wait
-		nil,         // arguments
+		rabbitQueue,
+		true,
+		false,
+		false,
+		false,
+		nil,
 	)
 	if err != nil {
 		log.Fatalf("Error al declarar la cola %s: %v", rabbitQueue, err)
@@ -156,6 +236,7 @@ func main() {
 
 	grpcServer := grpc.NewServer()
 	s := &server{
+		rabbitURL:     rabbitURL,
 		rabbitConn:    conn,
 		rabbitChannel: ch,
 		queueName:     rabbitQueue,

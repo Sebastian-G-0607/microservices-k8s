@@ -18,7 +18,7 @@ spec:
       containers:
       - name: go-grpc-client
         image: sebas0607/go-rest-api:1.0
-        imagePullPolicy: IfNotPresent
+        imagePullPolicy: Always
         envFrom:
         - configMapRef:
             name: go-grpc-client-config
