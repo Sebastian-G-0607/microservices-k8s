@@ -1,5 +1,5 @@
 use axum::{
-    routing::post,
+    routing::{get, post},
     Json, Router,
     http::StatusCode,
     response::IntoResponse,
@@ -59,6 +59,7 @@ async fn main() {
 
     
     let app = Router::new()
+        .route("/health", get(health_check))
         .route("/match", post(handle_match))
         .with_state(app_state);
 
@@ -110,4 +111,8 @@ async fn handle_match(
             )
         }
     }
+}
+
+async fn health_check() -> impl IntoResponse {
+    (StatusCode::OK, "OK")
 }
