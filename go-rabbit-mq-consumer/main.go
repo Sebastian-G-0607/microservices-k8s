@@ -215,7 +215,7 @@ func main() {
 
 				ctxWrite, cancelWrite := context.WithTimeout(loopCtx, 5*time.Second)
 
-				// Try to write to Valkey List
+				// 1. Try to write to Valkey List (Matches log)
 				err = rdb.RPush(ctxWrite, "matches", string(d.Body)).Err()
 				if err != nil {
 					log.Printf("Error al guardar partido en la lista 'matches' de Valkey: %v", err)
@@ -227,20 +227,95 @@ func main() {
 				}
 				log.Printf("Partido guardado exitosamente en la lista 'matches' de Valkey")
 
-				log.Printf("Guardando partido con clave única en Valkey...")
+				// 2. Guardando partido con clave única en Valkey
 				valkeyKey := fmt.Sprintf("match:%s:%s:%s", match.Username, match.Timestamp, generateUniqueID())
 				err = rdb.Set(ctxWrite, valkeyKey, string(d.Body), 0).Err()
 				if err != nil {
 					log.Printf("Error al guardar partido con clave '%s' en Valkey: %v", valkeyKey, err)
 					cancelWrite()
-					// Nack the message to requeue it, wait a bit to avoid tight loop
 					time.Sleep(2 * time.Second)
 					d.Nack(false, true)
 					continue
 				}
 				log.Printf("Partido guardado con clave '%s' en Valkey", valkeyKey)
-				cancelWrite()
 
+				// 3. Maximos y Minimos de goles por equipo (utilizando ZADD GT/LT)
+				err = rdb.ZAddArgs(ctxWrite, "stats:home_goals:max_by_team", redis.ZAddArgs{
+					GT:      true,
+					Members: []redis.Z{{Score: float64(match.HomeGoals), Member: match.HomeTeam}},
+				}).Err()
+				if err != nil {
+					log.Printf("Error al guardar max local en Valkey: %v", err)
+				}
+				err = rdb.ZAddArgs(ctxWrite, "stats:home_goals:min_by_team", redis.ZAddArgs{
+					LT:      true,
+					Members: []redis.Z{{Score: float64(match.HomeGoals), Member: match.HomeTeam}},
+				}).Err()
+				if err != nil {
+					log.Printf("Error al guardar min local en Valkey: %v", err)
+				}
+				err = rdb.ZAddArgs(ctxWrite, "stats:away_goals:max_by_team", redis.ZAddArgs{
+					GT:      true,
+					Members: []redis.Z{{Score: float64(match.AwayGoals), Member: match.AwayTeam}},
+				}).Err()
+				if err != nil {
+					log.Printf("Error al guardar max visitante en Valkey: %v", err)
+				}
+				err = rdb.ZAddArgs(ctxWrite, "stats:away_goals:min_by_team", redis.ZAddArgs{
+					LT:      true,
+					Members: []redis.Z{{Score: float64(match.AwayGoals), Member: match.AwayTeam}},
+				}).Err()
+				if err != nil {
+					log.Printf("Error al guardar min visitante en Valkey: %v", err)
+				}
+
+				// 4. Modas (frecuencias de goles locales y visitantes predichos)
+				err = rdb.ZIncrBy(ctxWrite, "stats:home_goals:frequencies", 1, strconv.Itoa(int(match.HomeGoals))).Err()
+				if err != nil {
+					log.Printf("Error al incrementar frecuencia de goles local: %v", err)
+				}
+				err = rdb.ZIncrBy(ctxWrite, "stats:away_goals:frequencies", 1, strconv.Itoa(int(match.AwayGoals))).Err()
+				if err != nil {
+					log.Printf("Error al incrementar frecuencia de goles visitante: %v", err)
+				}
+
+				// 5. Top victorias por equipo
+				if match.HomeGoals > match.AwayGoals {
+					err = rdb.ZIncrBy(ctxWrite, "stats:team_wins", 1, match.HomeTeam).Err()
+					if err != nil {
+						log.Printf("Error al incrementar victorias de local: %v", err)
+					}
+				} else if match.AwayGoals > match.HomeGoals {
+					err = rdb.ZIncrBy(ctxWrite, "stats:team_wins", 1, match.AwayTeam).Err()
+					if err != nil {
+						log.Printf("Error al incrementar victorias de visitante: %v", err)
+					}
+				}
+
+				// 6. Top usuarios activos (con mas predicciones)
+				err = rdb.ZIncrBy(ctxWrite, "stats:user_predictions", 1, match.Username).Err()
+				if err != nil {
+					log.Printf("Error al incrementar predicciones de usuario: %v", err)
+				}
+
+				// 7. Predicciones recibidas para determinado equipo
+				err = rdb.ZIncrBy(ctxWrite, "stats:team_predictions", 1, match.HomeTeam).Err()
+				if err != nil {
+					log.Printf("Error al incrementar total predicciones local: %v", err)
+				}
+				err = rdb.ZIncrBy(ctxWrite, "stats:team_predictions", 1, match.AwayTeam).Err()
+				if err != nil {
+					log.Printf("Error al incrementar total predicciones visitante: %v", err)
+				}
+
+				// Historial de predicciones por equipo (limitar a 100 elementos)
+				matchJSON, _ := json.Marshal(match)
+				rdb.RPush(ctxWrite, fmt.Sprintf("team:%s:predictions", match.HomeTeam), string(matchJSON))
+				rdb.LTrim(ctxWrite, fmt.Sprintf("team:%s:predictions", match.HomeTeam), -100, -1)
+				rdb.RPush(ctxWrite, fmt.Sprintf("team:%s:predictions", match.AwayTeam), string(matchJSON))
+				rdb.LTrim(ctxWrite, fmt.Sprintf("team:%s:predictions", match.AwayTeam), -100, -1)
+
+				cancelWrite()
 				d.Ack(false)
 			}
 		}()
