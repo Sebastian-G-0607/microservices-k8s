@@ -17,7 +17,8 @@ spec:
     spec:
       containers:
       - name: go-rabbit-consumer
-        image: sebas0607/go-rabbit-mq-consumer:latest
+        # image: sebas0607/go-rabbit-mq-consumer:latest
+        image: lab-so1-34-136-173-73.nip.io/lab-so1/go-rabbit-mq-consumer:latest
         imagePullPolicy: Always
         envFrom:
         - configMapRef:

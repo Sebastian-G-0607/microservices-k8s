@@ -17,7 +17,8 @@ spec:
     spec:
       containers:
       - name: rust-api                    # Nombre del contenedor dentro del pod
-        image: sebas0607/rust-api:latest
+        # image: sebas0607/rust-api:latest
+        image: lab-so1-34-136-173-73.nip.io/lab-so1/rust-api:latest    # usar el registry privado de Zot
         imagePullPolicy: Always
         envFrom:
         - configMapRef:

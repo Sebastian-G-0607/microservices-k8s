@@ -17,7 +17,8 @@ spec:
     spec:
       containers:
       - name: go-grpc-client
-        image: sebas0607/go-rest-api:1.0
+        # image: sebas0607/go-rest-api:1.0
+        image: lab-so1-34-136-173-73.nip.io/lab-so1/go-rest-api:latest    # usar el registry privado de Zot
         imagePullPolicy: Always
         envFrom:
         - configMapRef:
