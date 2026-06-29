@@ -26,13 +26,11 @@ type MatchData struct {
 	Timestamp string `json:"timestamp"`
 }
 
-// silentLogger implements the redis.Logging interface to suppress connection pool logs
 type silentLogger struct{}
 
 func (l silentLogger) Printf(ctx context.Context, format string, v ...interface{}) {}
 
 func main() {
-	// Mute noisy internal redis connection pool logs using our custom logger
 	redis.SetLogger(silentLogger{})
 
 	rabbitHost := getEnv("RABBITMQ_HOST", "localhost")
@@ -76,7 +74,6 @@ func main() {
 		default:
 		}
 
-		// 1. Connect to Valkey
 		rdb := redis.NewClient(&redis.Options{
 			Addr:     valkeyAddr,
 			Password: valkeyPassword,
@@ -109,7 +106,6 @@ func main() {
 			continue
 		}
 
-		// 2. Connect to RabbitMQ
 		var conn *amqp.Connection
 		var err error
 		for {
@@ -129,7 +125,6 @@ func main() {
 			time.Sleep(5 * time.Second)
 		}
 
-		// 3. Set up Channel
 		ch, err := conn.Channel()
 		if err != nil {
 			log.Printf("Error al abrir un canal de RabbitMQ: %v", err)
@@ -184,15 +179,12 @@ func main() {
 			continue
 		}
 
-		// Listen for connection close events
 		closeChan := conn.NotifyClose(make(chan *amqp.Error))
 
 		log.Printf(" [*] Esperando mensajes en la cola '%s'. Presione CTRL+C para salir.", rabbitQueue)
 
-		// Create a separate context for the consumer loop that we can cancel when connection drops
 		loopCtx, cancelLoop := context.WithCancel(ctx)
 
-		// Consume messages in a goroutine
 		go func() {
 			defer cancelLoop()
 			for d := range msgs {
@@ -200,7 +192,6 @@ func main() {
 				err := json.Unmarshal(d.Body, &match)
 				if err != nil {
 					log.Printf("Error al deserializar mensaje: %v. Raw body: %s", err, string(d.Body))
-					// Ack invalid messages so they are discarded and don't block the queue
 					d.Ack(false)
 					continue
 				}
@@ -215,19 +206,16 @@ func main() {
 
 				ctxWrite, cancelWrite := context.WithTimeout(loopCtx, 5*time.Second)
 
-				// 1. Try to write to Valkey List (Matches log)
 				err = rdb.RPush(ctxWrite, "matches", string(d.Body)).Err()
 				if err != nil {
 					log.Printf("Error al guardar partido en la lista 'matches' de Valkey: %v", err)
 					cancelWrite()
-					// Nack the message to requeue it, wait a bit to avoid tight loop
 					time.Sleep(2 * time.Second)
 					d.Nack(false, true)
 					continue
 				}
 				log.Printf("Partido guardado exitosamente en la lista 'matches' de Valkey")
 
-				// 2. Guardando partido con clave única en Valkey
 				valkeyKey := fmt.Sprintf("match:%s:%s:%s", match.Username, match.Timestamp, generateUniqueID())
 				err = rdb.Set(ctxWrite, valkeyKey, string(d.Body), 0).Err()
 				if err != nil {
@@ -239,7 +227,6 @@ func main() {
 				}
 				log.Printf("Partido guardado con clave '%s' en Valkey", valkeyKey)
 
-				// 3. Maximos y Minimos de goles por equipo (utilizando ZADD GT/LT)
 				err = rdb.ZAddArgs(ctxWrite, "stats:home_goals:max_by_team", redis.ZAddArgs{
 					GT:      true,
 					Members: []redis.Z{{Score: float64(match.HomeGoals), Member: match.HomeTeam}},
@@ -269,7 +256,6 @@ func main() {
 					log.Printf("Error al guardar min visitante en Valkey: %v", err)
 				}
 
-				// 4. Modas (frecuencias de goles locales y visitantes predichos)
 				err = rdb.ZIncrBy(ctxWrite, "stats:home_goals:frequencies", 1, strconv.Itoa(int(match.HomeGoals))).Err()
 				if err != nil {
 					log.Printf("Error al incrementar frecuencia de goles local: %v", err)
@@ -279,7 +265,6 @@ func main() {
 					log.Printf("Error al incrementar frecuencia de goles visitante: %v", err)
 				}
 
-				// 5. Top victorias por equipo
 				if match.HomeGoals > match.AwayGoals {
 					err = rdb.ZIncrBy(ctxWrite, "stats:team_wins", 1, match.HomeTeam).Err()
 					if err != nil {
@@ -292,13 +277,11 @@ func main() {
 					}
 				}
 
-				// 6. Top usuarios activos (con mas predicciones)
 				err = rdb.ZIncrBy(ctxWrite, "stats:user_predictions", 1, match.Username).Err()
 				if err != nil {
 					log.Printf("Error al incrementar predicciones de usuario: %v", err)
 				}
 
-				// 7. Predicciones recibidas para determinado equipo
 				err = rdb.ZIncrBy(ctxWrite, "stats:team_predictions", 1, match.HomeTeam).Err()
 				if err != nil {
 					log.Printf("Error al incrementar total predicciones local: %v", err)
@@ -308,7 +291,6 @@ func main() {
 					log.Printf("Error al incrementar total predicciones visitante: %v", err)
 				}
 
-				// Historial de predicciones por equipo (limitar a 100 elementos)
 				matchJSON, _ := json.Marshal(match)
 				rdb.RPush(ctxWrite, fmt.Sprintf("team:%s:predictions", match.HomeTeam), string(matchJSON))
 				rdb.LTrim(ctxWrite, fmt.Sprintf("team:%s:predictions", match.HomeTeam), -100, -1)
@@ -320,7 +302,6 @@ func main() {
 			}
 		}()
 
-		// Wait until either connection close notification or consumer loop finished/cancelled
 		select {
 		case <-loopCtx.Done():
 			log.Println("El loop del consumidor terminó (posible pérdida de conexión/canal). Reconfigurando...")
@@ -330,13 +311,11 @@ func main() {
 			log.Println("Apagando conexiones...")
 		}
 
-		// Cleanup before next loop attempt
 		cancelLoop()
 		ch.Close()
 		conn.Close()
 		rdb.Close()
 
-		// Sleep briefly before reconnecting
 		time.Sleep(2 * time.Second)
 	}
 }
