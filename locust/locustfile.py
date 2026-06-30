@@ -1,5 +1,4 @@
 import random
-from datetime import datetime, timezone
 from locust import HttpUser, task, between
 
 COUNTRIES_POOL = [
@@ -25,7 +24,11 @@ class MatchSimulationUser(HttpUser):
 
         username = random.choice(USERNAMES_POOL)
 
-        timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        day = random.randint(1, 30)
+        hour = random.randint(0, 23)
+        minute = random.randint(0, 59)
+        second = random.randint(0, 59)
+        timestamp = f"2026-06-{day:02d}T{hour:02d}:{minute:02d}:{second:02d}Z"
 
         payload = {
             "home_team": home_team,
