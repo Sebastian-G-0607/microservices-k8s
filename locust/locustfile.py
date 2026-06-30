@@ -19,8 +19,8 @@ class MatchSimulationUser(HttpUser):
     def submit_match(self):
         home_team, away_team = random.sample(COUNTRIES_POOL, 2)
 
-        home_goals = random.randint(0, 15)
-        away_goals = random.randint(0, 15)
+        home_goals = random.randint(0, 7)
+        away_goals = random.randint(0, 7)
 
         username = random.choice(USERNAMES_POOL)
 
